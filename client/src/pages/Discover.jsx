@@ -1,268 +1,519 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router';
-import { api } from '../api.js';
-import { useApp } from '../AppContext.jsx';
-import { gradientFor } from '../colors.js';
-import Icon from '../components/Icon.jsx';
-import InstallBanner from '../components/InstallBanner.jsx';
-import Modal from '../components/Modal.jsx';
-import { getShowPref, setShowPref, getSeen, addSeen, clearSeen, savePendingLike } from '../guest.js';
+import { useCallback, useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router";
 
-const NUDGE_EVERY = 10; // ask visitors to sign up after this many profiles
+import { api } from "../api.js";
+import { useApp } from "../AppContext.jsx";
 
-function SwipeCard({ profile, top, onSwipe, flyOut, onMessage }) {
-  const [dx, setDx] = useState(0);
-  const [dragging, setDragging] = useState(false);
-  const start = useRef(0);
+import Icon from "../components/Icon.jsx";
+import InstallBanner from "../components/InstallBanner.jsx";
+import Modal from "../components/Modal.jsx";
 
-  const offset = flyOut ? (flyOut === 'right' ? 700 : -700) : dx;
-  const style = {
-    transform: `translateX(${offset}px) rotate(${offset / 18}deg)`,
-    opacity: flyOut ? 0 : 1,
-    transition: dragging ? 'none' : undefined,
-    background: profile.photo ? `center / cover no-repeat url("${profile.photo}")` : gradientFor(profile.id),
-  };
+import {
+  getShowPref,
+  setShowPref,
+  getSeen,
+  addSeen,
+  clearSeen,
+  savePendingLike,
+} from "../guest.js";
 
-  const handlers = top && !flyOut ? {
-    onPointerDown: (e) => { start.current = e.clientX; setDragging(true); e.currentTarget.setPointerCapture(e.pointerId); },
-    onPointerMove: (e) => dragging && setDx(e.clientX - start.current),
-    onPointerUp: () => {
-      setDragging(false);
-      if (Math.abs(dx) > 100) onSwipe(dx > 0);
-      else setDx(0);
-    },
-  } : {};
+// ==========================================
+// SETTINGS
+// ==========================================
 
-  return (
-    <div className={'profile-card' + (top ? ' top' : '')} style={style} {...handlers}>
-      {!profile.photo && <div className="initial">{profile.name[0]}</div>}
-      <div className="stamp like" style={{ opacity: Math.max(0, offset / 100) }}>LIKE</div>
-      <div className="stamp nope" style={{ opacity: Math.max(0, -offset / 100) }}>NOPE</div>
-      {profile.sentMessage && (
-        <div className="card-note">
-          <span className="card-note-head"><Icon name="chat" size={14} /> {profile.name} sent you a message</span>
-          {profile.message ? <p>“{profile.message}”</p> : <p className="card-note-locked"><Icon name="lock" size={13} /> <span className="blur-line" /><span className="blur-line short" /></p>}
-        </div>
-      )}
-      <div className="info">
-        <h3>{profile.name}<span>{profile.age}</span></h3>
-        {profile.city && <p className="city"><Icon name="pin" size={15} /> {profile.city}</p>}
-        {profile.bio && <p className="bio">{profile.bio}</p>}
-      </div>
-      {top && onMessage && (
-        <button className="card-msg-btn" onPointerDown={(e) => e.stopPropagation()} onClick={onMessage} title={`Message ${profile.name}`}>
-          <Icon name="send" size={18} /> Message
-        </button>
-      )}
-    </div>
-  );
-}
+const PROFILE_LIMIT = 9;
 
-// guest = visitor without an account: browses public profiles, liking asks them to sign up.
+// ==========================================
+// NINE UNIQUE PROFILE IMAGES
+// ==========================================
+
+const LOCAL_PROFILE_IMAGES = [
+  "/image/Eight.png",
+  "/image/Elel.png",
+  "/image/Five.png",
+  "/image/Four.png",
+  "/image/Nine.png",
+  "/image/One.png",
+  "/image/Siven.png",
+  "/image/Six.png",
+  "/image/Ten.png",
+];
+
 export default function Discover({ guest = false }) {
   const { me, price, toast, setNewMatch, openPaywall } = useApp();
+
   const navigate = useNavigate();
+
   const [profiles, setProfiles] = useState(null);
-  const [flyOut, setFlyOut] = useState(null);
   const [show, setShow] = useState(getShowPref);
   const [nudge, setNudge] = useState(false);
-  const [passed, setPassed] = useState(0);
-  const [seedHint, setSeedHint] = useState(false);
-  const recent = useRef([]); // ids just swiped, so recycled cards don't repeat straight away
-  const [compose, setCompose] = useState(null); // profile being messaged
-  const [note, setNote] = useState('');
-  const loadingMore = useRef(false);
-  const seenCount = useRef(0);
-  const loadId = useRef(0); // bumps when "Show me" changes, so stale results are dropped
+  const [compose, setCompose] = useState(null);
+  const [note, setNote] = useState("");
+  const [search, setSearch] = useState("");
 
-  const load = useCallback(async () => {
-    if (loadingMore.current) return;
-    loadingMore.current = true;
-    const id = loadId.current;
+  // ==========================================
+  // LOAD NINE PROFILES
+  // ==========================================
+
+  const loadProfiles = useCallback(async () => {
     try {
-      let { profiles: more, passed: passedCount = 0, seedHint: hint = false } = guest
-        ? await api(`/browse?show=${show}&exclude=${getSeen().join(',')}`)
-        : await api('/discover?skip=' + recent.current.join(','));
-      // Visitors who have seen everyone start again from the top.
-      if (guest && !more.length && getSeen().length) {
-        clearSeen();
-        more = (await api(`/browse?show=${show}&exclude=${recent.current.join(',')}`)).profiles;
+      setProfiles(null);
+
+      let result;
+
+      if (guest) {
+        result = await api(
+          `/browse?show=${show}&exclude=${getSeen().join(",")}&limit=9`,
+        );
+      } else {
+        result = await api("/discover?limit=9");
       }
-      if (id !== loadId.current) return;
-      setPassed(passedCount);
-      setSeedHint(hint);
-      setProfiles((cur) => {
-        const seen = new Set((cur || []).map((p) => p.id));
-        return [...(cur || []), ...more.filter((p) => !seen.has(p.id))];
-      });
-    } catch (err) {
-      toast(err.message);
-      setProfiles((cur) => cur || []);
-    } finally {
-      loadingMore.current = false;
+
+      const fetchedProfiles = (result.profiles || []).slice(0, PROFILE_LIMIT);
+
+      setProfiles(fetchedProfiles);
+    } catch (error) {
+      toast(error.message);
+      setProfiles([]);
     }
-  }, [toast, guest, show]);
+  }, [guest, show, toast]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    loadProfiles();
+  }, [loadProfiles]);
 
-  // Deck is empty: bring back the people I passed on (or, for visitors, start over).
+  // ==========================================
+  // CHANGE PREFERENCE
+  // ==========================================
+
+  function changeShow(value) {
+    if (value === show) return;
+
+    setShowPref(value);
+    clearSeen();
+    setShow(value);
+  }
+
+  // ==========================================
+  // RESET PROFILES
+  // ==========================================
+
   async function startOver() {
     try {
-      if (guest) clearSeen();
-      else await api('/discover/reset', { method: 'POST' });
-      loadId.current++;
-      loadingMore.current = false;
-      setProfiles(null);
-      load();
-    } catch (err) {
-      toast(err.message);
+      if (guest) {
+        clearSeen();
+      } else {
+        await api("/discover/reset", {
+          method: "POST",
+        });
+      }
+
+      await loadProfiles();
+    } catch (error) {
+      toast(error.message);
     }
   }
 
-  function changeShow(v) {
-    if (v === show) return;
-    setShowPref(v);
-    clearSeen();
-    loadId.current++;
-    loadingMore.current = false;
-    setProfiles(null);
-    setShow(v);
-  }
+  // ==========================================
+  // LIKE / PASS
+  // ==========================================
 
-  const swipe = useCallback(async (liked, noteText) => {
-    const p = profiles?.[0];
-    if (!p || flyOut) return;
+  async function handleSwipe(liked, profile, message = "") {
+    if (!profile) return;
 
+    // Guest users must register to like.
     if (guest && liked) {
-      // Keep the like and send them to signup; it's applied once they have an account.
-      savePendingLike(p);
-      navigate('/signup', { state: { likeName: p.name } });
+      savePendingLike(profile);
+
+      navigate("/signup", {
+        state: {
+          likeName: profile.name,
+        },
+      });
+
       return;
     }
 
-    setFlyOut(liked ? 'right' : 'left');
-    recent.current = [...recent.current, p.id].slice(-8);
+    // Remove selected card.
+    setProfiles((current) =>
+      (current || []).filter((item) => item.id !== profile.id),
+    );
+
     if (guest) {
-      addSeen(p.id);
-      if (++seenCount.current % NUDGE_EVERY === 0) setNudge(true);
+      addSeen(profile.id);
+      return;
     }
-    setTimeout(() => {
-      setFlyOut(null);
-      setProfiles((cur) => {
-        const rest = cur.slice(1);
-        if (rest.length < 3) load();
-        return rest;
-      });
-    }, 280);
-    if (guest) return;
+
+    // Send action to backend.
     try {
-      const { match, messageSent } = await api('/swipe', { method: 'POST', body: { targetId: p.id, liked, note: noteText } });
-      if (match) setNewMatch(match);
-      else if (messageSent) toast(`💬 Message sent! If ${p.name} likes you back, you'll match.`);
-    } catch (err) {
-      toast(err.message);
+      const result = await api("/swipe", {
+        method: "POST",
+
+        body: {
+          targetId: profile.id,
+          liked,
+          note: message,
+        },
+      });
+
+      if (result.match) {
+        setNewMatch(result.match);
+      } else if (result.messageSent) {
+        toast(`Message sent to ${profile.name}!`);
+      } else if (liked) {
+        toast(`You liked ${profile.name} ❤️`);
+      }
+    } catch (error) {
+      toast(error.message);
     }
-  }, [profiles, flyOut, guest, navigate, load, setNewMatch, toast]);
-
-  // "Message before matching": free users see the unlock screen, paid users write a note.
-  function messageTop() {
-    const p = profiles?.[0];
-    if (!p) return;
-    if (guest) return navigate('/signup', { state: { likeName: p.name } });
-    if (!me.isPaid) return openPaywall(`Message ${p.name} now, before you even match. Unlock chat once for ₹${price}.`);
-    setNote('');
-    setCompose(p);
   }
-  function sendNote(e) {
-    e.preventDefault();
-    if (!note.trim()) return;
+
+  // ==========================================
+  // MESSAGE PROFILE
+  // ==========================================
+
+  function messageProfile(profile) {
+    if (guest) {
+      navigate("/signup", {
+        state: {
+          likeName: profile.name,
+        },
+      });
+
+      return;
+    }
+
+    if (!me?.isPaid) {
+      openPaywall(`Unlock premium to message ${profile.name}.`);
+
+      return;
+    }
+
+    setNote("");
+    setCompose(profile);
+  }
+
+  // ==========================================
+  // SEND MESSAGE
+  // ==========================================
+
+  async function sendNote(event) {
+    event.preventDefault();
+
+    if (!note.trim() || !compose) return;
+
+    const selectedProfile = compose;
+    const message = note.trim();
+
     setCompose(null);
-    swipe(true, note.trim());
+    setNote("");
+
+    await handleSwipe(true, selectedProfile, message);
   }
 
-  // Desktop: ← pass, → like
-  useEffect(() => {
-    const onKey = (e) => {
-      if (e.target.closest('input, textarea, select') || document.querySelector('.modal')) return;
-      if (e.key === 'ArrowLeft') swipe(false);
-      if (e.key === 'ArrowRight') swipe(true);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [swipe]);
+  // ==========================================
+  // SEARCH
+  // ==========================================
 
-  const visible = (profiles || []).slice(0, 3);
+  const filteredProfiles = (profiles || []).filter((profile) => {
+    const value = search.toLowerCase();
+
+    return (
+      (profile.name || "").toLowerCase().includes(value) ||
+      (profile.city || "").toLowerCase().includes(value) ||
+      (profile.bio || "").toLowerCase().includes(value)
+    );
+  });
+
+  // ==========================================
+  // LOADING
+  // ==========================================
+
+  if (profiles === null) {
+    return (
+      <div className="discover-loading">
+        <div className="spinner" />
+        <p>Finding your connections...</p>
+      </div>
+    );
+  }
+
+  // ==========================================
+  // MAIN DISCOVER PAGE
+  // ==========================================
+
   return (
-    <div className="discover">
+    <div className="discover-grid-page">
+      {/* HEADER */}
+
+      <header className="discover-grid-header">
+        <div>
+          <span className="discover-eyebrow">FIND YOUR CONNECTION</span>
+
+          <h1>Discover People</h1>
+
+          <p>Meet new people and find someone special.</p>
+        </div>
+
+        <div className="discover-count">
+          <Icon name="users" size={20} />
+
+          <span>{filteredProfiles.length} Profiles</span>
+        </div>
+      </header>
+
+      {/* GUEST FILTER */}
+
       {guest ? (
-        <div className="show-me">
+        <div className="show-me discover-show-me">
           <span>Show me</span>
-          {['women', 'men', 'everyone'].map((v) => (
-            <button key={v} className={'chip' + (show === v ? ' active' : '')} onClick={() => changeShow(v)}>{v}</button>
+
+          {["women", "men", "everyone"].map((value) => (
+            <button
+              key={value}
+              className={"chip" + (show === value ? " active" : "")}
+              onClick={() => changeShow(value)}
+            >
+              {value}
+            </button>
           ))}
         </div>
       ) : (
         <InstallBanner />
       )}
 
-      <div className="deck">
-        {profiles === null ? (
-          <div className="deck-loading"><span className="spinner" /></div>
-        ) : visible.length === 0 ? (
-          <div className="deck-empty">
-            <div className="deck-empty-icon"><Icon name="users" size={34} /></div>
-            {guest ? (
-              <>
-                <h3>You've seen everyone for now</h3>
-                <p>Create a free account to like people, match and chat.</p>
-                <Link className="btn primary" to="/signup">Sign up free</Link>
-                <button className="btn ghost small" onClick={startOver}><Icon name="refresh" size={16} /> Browse again</button>
-              </>
-            ) : (
-              <>
-                <h3>You're all caught up</h3>
-                {seedHint && <p className="demo-note">Testing on your PC? Run <b>npm run seed</b> to add 40 demo profiles.</p>}
-                <p>{passed ? `You've seen everyone for now. Want another look at the ${passed} ${passed === 1 ? 'person' : 'people'} you passed on?` : 'Check back soon. New people join every day.'}</p>
-                {passed > 0 && <button className="btn primary" onClick={startOver}><Icon name="refresh" size={16} /> See them again</button>}
-                <Link className="btn ghost small" to="/matches"><Icon name="heart" size={16} /> View your matches</Link>
-              </>
-            )}
-          </div>
-        ) : (
-          [...visible].reverse().map((p, i, arr) => (
-            <SwipeCard key={p.id} profile={p} top={i === arr.length - 1} flyOut={i === arr.length - 1 ? flyOut : null} onSwipe={swipe} onMessage={messageTop} />
-          ))
-        )}
+      {/* SEARCH */}
+
+      <div className="discover-grid-toolbar">
+        <label className="discover-search">
+          <Icon name="eye" size={19} />
+
+          <input
+            type="search"
+            placeholder="Search people..."
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+
+          {search && (
+            <button onClick={() => setSearch("")} aria-label="Clear search">
+              <Icon name="x" size={17} />
+            </button>
+          )}
+        </label>
+
+        <span className="discover-total">
+          {filteredProfiles.length} people available
+        </span>
       </div>
 
-      <div className="actions">
-        <button className="round nope" title="Pass (←)" onClick={() => swipe(false)} disabled={!visible.length}><Icon name="x" size={30} stroke={2.5} /></button>
-        <button className="round msg" title="Send a message" onClick={messageTop} disabled={!visible.length}><Icon name="send" size={24} /></button>
-        <button className="round like" title="Like (→)" onClick={() => swipe(true)} disabled={!visible.length}><Icon name="heart" size={30} fill="currentColor" stroke={0} /></button>
-      </div>
-      <p className="key-hint">Tip: use <kbd>←</kbd> and <kbd>→</kbd> on your keyboard</p>
+      {/* NINE PROFILE CARDS */}
+
+      {filteredProfiles.length > 0 ? (
+        <section className="discover-profile-grid">
+          {filteredProfiles.map((profile, index) => {
+            // Each profile gets ONE unique local image.
+            // No image is repeated.
+
+            const cardPhoto = LOCAL_PROFILE_IMAGES[index];
+
+            return (
+              <article className="discover-profile-card" key={profile.id}>
+                {/* PROFILE IMAGE */}
+
+                <div className="discover-profile-photo">
+                  <img
+                    src={cardPhoto}
+                    alt={`${profile.name} profile`}
+                    className="discover-profile-image"
+                    loading="lazy"
+                  />
+
+                  <div className="discover-photo-overlay" />
+
+                  {/* MESSAGE BADGE */}
+
+                  {profile.sentMessage && (
+                    <span className="discover-message-tag">
+                      <Icon name="chat" size={12} />
+                      Message received
+                    </span>
+                  )}
+
+                  {/* USER DETAILS */}
+
+                  <div className="discover-profile-info">
+                    <h3>
+                      {profile.name}
+
+                      {profile.age && <span>{profile.age}</span>}
+                    </h3>
+
+                    {profile.city && (
+                      <p>
+                        <Icon name="pin" size={14} />
+                        {profile.city}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                {/* CARD BODY */}
+
+                <div className="discover-profile-body">
+                  <p className="discover-profile-bio">
+                    {profile.bio || "Looking to meet someone special."}
+                  </p>
+
+                  {/* ACTION BUTTONS */}
+
+                  <div className="discover-profile-actions">
+                    {/* PASS */}
+
+                    <button
+                      className="discover-pass-btn"
+                      title="Pass"
+                      onClick={() => handleSwipe(false, profile)}
+                    >
+                      <Icon name="x" size={19} />
+                    </button>
+
+                    {/* MESSAGE */}
+
+                    <button
+                      className="discover-message-btn"
+                      onClick={() => messageProfile(profile)}
+                    >
+                      <Icon name="send" size={17} />
+
+                      <span>Message</span>
+                    </button>
+
+                    {/* LIKE */}
+
+                    <button
+                      className="discover-like-btn"
+                      title="Like"
+                      onClick={() => handleSwipe(true, profile)}
+                    >
+                      <Icon name="heart" size={19} fill="currentColor" />
+                    </button>
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </section>
+      ) : (
+        /* EMPTY STATE */
+
+        <div className="discover-grid-empty">
+          <div className="discover-empty-icon">
+            <Icon name="users" size={36} />
+          </div>
+
+          <h2>{search ? "No profiles found" : "No more profiles available"}</h2>
+
+          <p>
+            {search
+              ? "Try another name or city."
+              : "Come back later to discover new people."}
+          </p>
+
+          {search ? (
+            <button className="btn primary" onClick={() => setSearch("")}>
+              Clear Search
+            </button>
+          ) : (
+            <button className="btn primary" onClick={startOver}>
+              <Icon name="refresh" size={17} />
+              See Profiles Again
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* PREMIUM BANNER */}
+
+      {!guest && !me?.isPaid && (
+        <div className="discover-premium-banner">
+          <div className="discover-premium-icon">
+            <Icon name="lock" size={24} />
+          </div>
+
+          <div>
+            <b>Unlock Your Connections</b>
+
+            <p>Message your matches and enjoy premium features.</p>
+          </div>
+
+          <button className="btn primary" onClick={() => openPaywall()}>
+            Unlock ₹{price}
+          </button>
+        </div>
+      )}
+
+      {/* MESSAGE MODAL */}
 
       {compose && (
         <Modal open onClose={() => setCompose(null)}>
-          <div className="modal-icon"><Icon name="send" size={26} /></div>
+          <div className="modal-icon">
+            <Icon name="send" size={26} />
+          </div>
+
           <h2>Message {compose.name}</h2>
-          <p className="muted">This also likes them. They'll see your message on your card, and you match as soon as they like you back.</p>
+
+          <p className="muted">
+            Send a message and let them know you're interested.
+          </p>
+
           <form className="note-form" onSubmit={sendNote}>
-            <textarea autoFocus maxLength={300} rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder={`Say something nice to ${compose.name}…`} />
-            <button className="btn primary block" disabled={!note.trim()}><Icon name="send" size={16} /> Send & like</button>
+            <textarea
+              autoFocus
+              maxLength={300}
+              rows={3}
+              value={note}
+              onChange={(event) => setNote(event.target.value)}
+              placeholder={`Say something nice to ${compose.name}...`}
+            />
+
+            <button className="btn primary block" disabled={!note.trim()}>
+              <Icon name="send" size={16} />
+              Send & Like
+            </button>
           </form>
-          <button className="link muted" onClick={() => setCompose(null)}>Cancel</button>
+
+          <button className="link muted" onClick={() => setCompose(null)}>
+            Cancel
+          </button>
         </Modal>
       )}
 
+      {/* GUEST SIGNUP POPUP */}
+
       {guest && (
         <Modal open={nudge} onClose={() => setNudge(false)}>
-          <div className="modal-icon"><Icon name="heart" size={28} fill="currentColor" stroke={0} /></div>
+          <div className="modal-icon">
+            <Icon name="heart" size={28} fill="currentColor" stroke={0} />
+          </div>
+
           <h2>Like what you see?</h2>
-          <p className="muted">Create a free account to like people, get matches and chat.</p>
-          <Link className="btn primary block" to="/signup">Sign up free</Link>
-          <Link className="btn ghost block" to="/login">I have an account</Link>
-          <button className="link muted" onClick={() => setNudge(false)}>Keep browsing</button>
+
+          <p className="muted">
+            Create your free account to like people and find matches.
+          </p>
+
+          <Link className="btn primary block" to="/signup">
+            Sign Up Free
+          </Link>
+
+          <Link className="btn ghost block" to="/login">
+            I Have an Account
+          </Link>
+
+          <button className="link muted" onClick={() => setNudge(false)}>
+            Keep Browsing
+          </button>
         </Modal>
       )}
     </div>
