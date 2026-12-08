@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { api } from '../api.js';
 import { useApp } from '../AppContext.jsx';
 import Avatar from '../components/Avatar.jsx';
@@ -118,6 +119,26 @@ export default function Profile() {
             </div>
             {!me.isPaid && <button className="btn primary small" onClick={openPaywall}>Unlock</button>}
           </div>
+
+          <Link to="/premium" className={'card plan-card premium-card' + (me.isPremium ? ' paid' : '')}>
+            <div className="plan-icon"><Icon name="crown" size={22} /></div>
+            <div>
+              <b>{me.isPremium ? 'Premium active' : 'SparkMatch Premium'}</b>
+              <small>
+                {me.isPremium ? `Until ${new Date(me.premiumUntil).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}. ` : 'See who likes you, Super Likes & Boosts. '}
+                ⭐ {me.superLikesLeft} Super Likes · ⚡ {me.boosts} Boosts
+              </small>
+            </div>
+            <Icon name="arrowRight" size={18} />
+          </Link>
+
+          {me.isAdmin && (
+            <Link to="/admin" className="card plan-card admin-card-link">
+              <div className="plan-icon"><Icon name="shield" size={22} /></div>
+              <div><b>Admin panel</b><small>Users, payments, coupons and stats</small></div>
+              <Icon name="arrowRight" size={18} />
+            </Link>
+          )}
 
           <div className="card settings-card">
             <div className="setting">

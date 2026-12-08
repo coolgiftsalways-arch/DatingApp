@@ -15,9 +15,9 @@ function SwipeCard({ profile, top, onSwipe, flyOut, onMessage }) {
   const [dragging, setDragging] = useState(false);
   const start = useRef(0);
 
-  const offset = flyOut ? (flyOut === 'right' ? 700 : -700) : dx;
+  const offset = flyOut === 'up' ? 0 : flyOut ? (flyOut === 'right' ? 700 : -700) : dx;
   const style = {
-    transform: `translateX(${offset}px) rotate(${offset / 18}deg)`,
+    transform: flyOut === 'up' ? 'translateY(-900px)' : `translateX(${offset}px) rotate(${offset / 18}deg)`,
     opacity: flyOut ? 0 : 1,
     transition: dragging ? 'none' : undefined,
     background: profile.photo ? `center / cover no-repeat url("${profile.photo}")` : gradientFor(profile.id),
@@ -38,6 +38,13 @@ function SwipeCard({ profile, top, onSwipe, flyOut, onMessage }) {
       {!profile.photo && <div className="initial">{profile.name[0]}</div>}
       <div className="stamp like" style={{ opacity: Math.max(0, offset / 100) }}>LIKE</div>
       <div className="stamp nope" style={{ opacity: Math.max(0, -offset / 100) }}>NOPE</div>
+      {flyOut === 'up' && <div className="stamp super">SUPER</div>}
+      {(profile.superLiked || profile.boosted) && (
+        <div className="card-tags">
+          {profile.superLiked && <span className="card-tag super"><Icon name="star" size={13} fill="currentColor" /> Super Liked you</span>}
+          {profile.boosted && <span className="card-tag boost"><Icon name="zap" size={13} fill="currentColor" /> Boosted</span>}
+        </div>
+      )}
       {profile.sentMessage && (
         <div className="card-note">
           <span className="card-note-head"><Icon name="chat" size={14} /> {profile.name} sent you a message</span>
@@ -60,7 +67,7 @@ function SwipeCard({ profile, top, onSwipe, flyOut, onMessage }) {
 
 // guest = visitor without an account: browses public profiles, liking asks them to sign up.
 export default function Discover({ guest = false }) {
-  const { me, price, toast, setNewMatch, openPaywall } = useApp();
+  const { me, setMe, price, toast, setNewMatch, openPaywall, openCheckout, refreshLikes } = useApp();
   const navigate = useNavigate();
   const [profiles, setProfiles] = useState(null);
   const [flyOut, setFlyOut] = useState(null);
@@ -129,10 +136,14 @@ export default function Discover({ guest = false }) {
     setShow(v);
   }
 
-  const swipe = useCallback(async (liked, noteText) => {
+  const swipe = useCallback(async (liked, noteText, superLike = false) => {
     const p = profiles?.[0];
     if (!p || flyOut) return;
 
+    if (superLike && !guest && me.superLikesLeft <= 0) {
+      openCheckout('superlikes', `You're out of Super Likes for today. Get 5 more to stand out to ${p.name}.`);
+      return;
+    }
     if (guest && liked) {
       // Keep the like and send them to signup; it's applied once they have an account.
       savePendingLike(p);
@@ -140,7 +151,7 @@ export default function Discover({ guest = false }) {
       return;
     }
 
-    setFlyOut(liked ? 'right' : 'left');
+    setFlyOut(superLike ? 'up' : liked ? 'right' : 'left');
     recent.current = [...recent.current, p.id].slice(-8);
     if (guest) {
       addSeen(p.id);
@@ -156,13 +167,16 @@ export default function Discover({ guest = false }) {
     }, 280);
     if (guest) return;
     try {
-      const { match, messageSent } = await api('/swipe', { method: 'POST', body: { targetId: p.id, liked, note: noteText } });
+      const { match, messageSent, me: updated } = await api('/swipe', { method: 'POST', body: { targetId: p.id, liked, note: noteText, superLike } });
+      if (updated) setMe(updated);
+      if (superLike && !match) toast(`⭐ You Super Liked ${p.name}!`);
       if (match) setNewMatch(match);
+      if (p.superLiked || match) refreshLikes();
       else if (messageSent) toast(`💬 Message sent! If ${p.name} likes you back, you'll match.`);
     } catch (err) {
       toast(err.message);
     }
-  }, [profiles, flyOut, guest, navigate, load, setNewMatch, toast]);
+  }, [profiles, flyOut, guest, navigate, load, setNewMatch, toast, me, setMe, openCheckout, refreshLikes]);
 
   // "Message before matching": free users see the unlock screen, paid users write a note.
   function messageTop() {
@@ -180,16 +194,39 @@ export default function Discover({ guest = false }) {
     swipe(true, note.trim());
   }
 
-  // Desktop: ← pass, → like
+  // Re-render now and then so the boost countdown stays right.
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!me?.boostUntil) return;
+    const t = setInterval(() => tick((x) => x + 1), 30000);
+    return () => clearInterval(t);
+  }, [me?.boostUntil]);
+
+  // Boost: use one I have, or buy one.
+  const boostLeft = me?.boostUntil ? Math.max(0, Math.ceil((new Date(me.boostUntil) - Date.now()) / 6e4)) : 0;
+  async function boost() {
+    if (guest) return navigate('/signup');
+    if (boostLeft) return toast(`⚡ You're boosted for ${boostLeft} more min`);
+    if (!me.boosts) return openCheckout('boost', 'Be one of the first profiles people see for the next 30 minutes.');
+    try {
+      setMe((await api('/boost', { method: 'POST' })).user);
+      toast('⚡ Boosted! You are at the front for 30 minutes.');
+    } catch (err) {
+      toast(err.message);
+    }
+  }
+
+  // Desktop: ← pass, → like, ↑ super like
   useEffect(() => {
     const onKey = (e) => {
       if (e.target.closest('input, textarea, select') || document.querySelector('.modal')) return;
       if (e.key === 'ArrowLeft') swipe(false);
       if (e.key === 'ArrowRight') swipe(true);
+      if (e.key === 'ArrowUp' && !guest) { e.preventDefault(); swipe(true, undefined, true); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [swipe]);
+  }, [swipe, guest]);
 
   const visible = (profiles || []).slice(0, 3);
   return (
@@ -237,10 +274,22 @@ export default function Discover({ guest = false }) {
 
       <div className="actions">
         <button className="round nope" title="Pass (←)" onClick={() => swipe(false)} disabled={!visible.length}><Icon name="x" size={30} stroke={2.5} /></button>
+        {!guest && (
+          <button className="round star" title="Super Like (↑)" onClick={() => swipe(true, undefined, true)} disabled={!visible.length}>
+            <Icon name="star" size={24} fill="currentColor" stroke={0} />
+            {me.superLikesLeft > 0 && <span className="round-count">{me.superLikesLeft}</span>}
+          </button>
+        )}
         <button className="round msg" title="Send a message" onClick={messageTop} disabled={!visible.length}><Icon name="send" size={24} /></button>
         <button className="round like" title="Like (→)" onClick={() => swipe(true)} disabled={!visible.length}><Icon name="heart" size={30} fill="currentColor" stroke={0} /></button>
+        {!guest && (
+          <button className={'round boost' + (boostLeft ? ' on' : '')} title={boostLeft ? `Boosted: ${boostLeft} min left` : 'Boost'} onClick={boost}>
+            <Icon name="zap" size={22} fill={boostLeft ? 'currentColor' : 'none'} />
+            {boostLeft ? <span className="round-count">{boostLeft}m</span> : me.boosts > 0 && <span className="round-count">{me.boosts}</span>}
+          </button>
+        )}
       </div>
-      <p className="key-hint">Tip: use <kbd>←</kbd> and <kbd>→</kbd> on your keyboard</p>
+      <p className="key-hint">Tip: use <kbd>←</kbd> <kbd>→</kbd>{!guest && <> and <kbd>↑</kbd> for a Super Like</>} on your keyboard</p>
 
       {compose && (
         <Modal open onClose={() => setCompose(null)}>

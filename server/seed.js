@@ -5,7 +5,7 @@
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 import { connectDB } from './lib/db.js';
-import { User, Swipe, Match, Message } from './models/index.js';
+import { User, Swipe, Match, Message, Coupon } from './models/index.js';
 
 const people = [
   ['Aisha', 24, 'woman', 'men', 'Mumbai', 'Chai over coffee. Trekking on weekends.'],
@@ -96,6 +96,9 @@ for (const r of real) {
   }
 }
 
-console.log(`Seeded ${people.length} demo profiles (password: password123), ${made} new matches for ${real.length} real account(s).`);
+// A test coupon: 50% off everything.
+await Coupon.updateOne({ code: 'LAUNCH50' }, { $setOnInsert: { percentOff: 50 } }, { upsert: true });
+
+console.log(`Seeded ${people.length} demo profiles (password: password123), ${made} new matches for ${real.length} real account(s). Test coupon: LAUNCH50 (50% off).`);
 if (!real.length) console.log('Tip: sign up, then run "npm run seed" again so demo users match with you.');
 await mongoose.disconnect();

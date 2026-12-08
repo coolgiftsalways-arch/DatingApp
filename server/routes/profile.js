@@ -24,7 +24,7 @@ r.put('/', requireAuth, async (req, res) => {
   res.json({ user: u.toSelf() });
 });
 
-const upload = multer({
+export const upload = multer({
   storage: multer.diskStorage({
     destination: UPLOAD_DIR,
     filename: (req, file, cb) => cb(null, crypto.randomUUID() + path.extname(file.originalname).toLowerCase()),

@@ -7,6 +7,9 @@ import AuthPage from './pages/AuthPage.jsx';
 import Discover from './pages/Discover.jsx';
 import Messages from './pages/Matches.jsx';
 import Profile from './pages/Profile.jsx';
+import Likes from './pages/Likes.jsx';
+import Premium from './pages/Premium.jsx';
+import AdminGate from './pages/admin/AdminGate.jsx';
 import AppLayout from './components/AppLayout.jsx';
 import SiteHeader from './components/SiteHeader.jsx';
 import Paywall from './components/Paywall.jsx';
@@ -44,6 +47,7 @@ export default function App() {
           <Route path="/browse" element={<div className="browse-page"><SiteHeader /><main className="browse-main"><Discover guest /></main></div>} />
           <Route path="/login" element={<AuthPage mode="login" />} />
           <Route path="/signup" element={<AuthPage mode="signup" />} />
+          <Route path="/admin" element={<AdminGate />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       ) : (
@@ -53,8 +57,11 @@ export default function App() {
             <Route path="/" element={<Discover />} />
             <Route path="/matches" element={<Messages />} />
             <Route path="/chat/:id" element={<Messages />} />
+            <Route path="/likes" element={<Likes />} />
+            <Route path="/premium" element={<Premium />} />
             <Route path="/profile" element={<Profile />} />
           </Route>
+          <Route path="/admin" element={<AdminGate />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       )}

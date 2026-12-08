@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "node --watch --env-file-if-exists=.env index.js",
     "start": "node --env-file-if-exists=.env index.js",
-    "seed": "node --env-file-if-exists=.env seed.js"
+    "seed": "node --env-file-if-exists=.env seed.js",
+    "coupon": "node --env-file-if-exists=.env coupon.js",
+    "make-admin": "node --env-file-if-exists=.env make-admin.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

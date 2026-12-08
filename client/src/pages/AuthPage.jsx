@@ -5,6 +5,7 @@ import { useApp } from '../AppContext.jsx';
 import { getShowPref, peekPendingLike, takePendingLike, clearSeen } from '../guest.js';
 import Logo from '../components/Logo.jsx';
 import Icon from '../components/Icon.jsx';
+import PasswordInput from '../components/PasswordInput.jsx';
 
 // mode: 'login' | 'signup'
 export default function AuthPage({ mode }) {
@@ -76,7 +77,7 @@ export default function AuthPage({ mode }) {
       {isLogin ? (
         <form key="login" className="form" onSubmit={submit}>
           <label>Email<input name="email" type="email" placeholder="you@example.com" required autoComplete="email" /></label>
-          <label>Password<input name="password" type="password" placeholder="Your password" required autoComplete="current-password" /></label>
+          <label>Password<PasswordInput name="password" placeholder="Your password" required autoComplete="current-password" /></label>
           <button className="btn primary block lg" disabled={busy}>{busy ? 'Logging in…' : 'Log in'}</button>
           <p className="muted center">New here? <Link replace state={location.state} to="/signup"><b>Create an account</b></Link></p>
         </form>
@@ -84,7 +85,7 @@ export default function AuthPage({ mode }) {
         <form key="signup" className="form" onSubmit={submit}>
           <label>First name<input name="name" placeholder="e.g. Rahul" required maxLength={50} /></label>
           <label>Email<input name="email" type="email" placeholder="you@example.com" required autoComplete="email" /></label>
-          <label>Password<input name="password" type="password" placeholder="At least 8 characters" required minLength={8} autoComplete="new-password" /></label>
+          <label>Password<PasswordInput name="password" placeholder="At least 8 characters" required minLength={8} autoComplete="new-password" /></label>
           <div className="row">
             <label>Age<input name="age" type="number" min={18} max={100} placeholder="18+" required /></label>
             <label>City<input name="city" placeholder="e.g. Mumbai" maxLength={60} /></label>

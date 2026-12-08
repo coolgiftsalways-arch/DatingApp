@@ -45,6 +45,18 @@ Demo mode switches off automatically when `NODE_ENV=production`.
 **Testing matches:** sign up, run `npm run seed` again and refresh. Half the demo profiles have now
 liked you, so liking them back gives an instant match. Demo logins: `aisha@demo.test` … password `password123`.
 
+**Paying by UPI (QR):** with Razorpay keys set, "Pay" asks how to pay. *UPI* makes a Razorpay
+Payment Link (like the gadgets site): a QR code on a computer, straight to the UPI app on a phone;
+the page checks every 4 seconds and unlocks as soon as the money arrives. *Card / net banking*
+opens the usual Razorpay Checkout. Set `SITE_URL` in server/.env so Razorpay can send people back,
+and add the `payment_link.paid` event to your webhook.
+
+**Sample profiles are not real people.** Every like, match and "wants to message you" from an
+`@demo.test` account was made by `npm run seed` (or, in test mode, by a sample profile liking you back).
+Admin panel → **Sample profiles** shows how much activity is real vs sample, and lets you hide them,
+stop them liking back, remove their likes/messages, or delete them. Before launch, delete them:
+on the live site sample profiles never like back.
+
 ## 3. Production
 
 ```bash
@@ -109,3 +121,30 @@ client/
 - [ ] Privacy policy, terms, refund policy, contact page (Razorpay requires these)
 - [ ] Move photo uploads to Cloudinary/S3 (`server/uploads` is wiped on most hosts when they redeploy)
 - [ ] Atlas backups on
+
+## Premium, Boosts, Super Likes and coupons
+
+| What | Price (change in `server/.env`) | What you get |
+|---|---|---|
+| Chat unlock | ₹299 once | Message matches, and anyone before matching |
+| Premium | ₹499 / 30 days | See who liked you, 5 Super Likes a day, 1 Boost, chat included. No auto-renew. |
+| Boost | ₹49 | Shown first in other people's decks for 30 minutes |
+| 5 Super Likes | ₹99 | They see a ⭐ on your card and you're shown first. Everyone gets 1 free a day. |
+
+Coupon codes are entered on the payment screen:
+
+```bash
+npm run coupon                                  # list coupons
+npm run coupon -- LAUNCH50 50                   # 50% off everything
+npm run coupon -- INSTA20 20 100 30 premium     # 20% off Premium, 100 uses, 30 days
+npm run coupon -- LAUNCH50 off                  # switch it off
+```
+
+A 100% coupon gives the item for free without going to Razorpay.
+
+## Admin panel
+
+Open `/admin`. With `ADMIN_PASSWORD` set in `server/.env` (12+ characters, upper and lower case, a number and a symbol), you just type that password: no user account needed, and you stay in for 30 days. You can also let user accounts in:
+
+- add their email to `ADMIN_EMAILS` in `server/.env` (comma-separated), then restart the server, or
+- run `npm run make-admin -- their@email.com` (remove with `... their@email.com remove`).

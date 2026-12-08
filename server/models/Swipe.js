@@ -7,6 +7,7 @@ const swipeSchema = new mongoose.Schema(
     liked: { type: Boolean, required: true },
     // A message sent with the like ("message before matching"). Delivered when they match.
     note: { type: String, trim: true, maxlength: 300 },
+    superLike: { type: Boolean, default: false },
   },
   { timestamps: true }
 );

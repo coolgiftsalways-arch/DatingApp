@@ -23,13 +23,14 @@ function PreviewCard({ p, className }) {
 const FAQ = [
   ['Is SparkMatch free?', 'Yes. Browsing, creating a profile, liking people and getting matches are all free. You only pay if you want to chat.'],
   ['What does the chat unlock include?', 'Unlimited messages with all of your matches, reading every message you have received, and real-time chat. It is a one-time payment, not a subscription.'],
+  ['What is Premium?', 'Premium lasts 30 days and shows you everyone who already liked you, gives you 5 Super Likes a day and a free Boost, and includes chat. It does not renew automatically.'],
   ['How do I pay?', 'Securely through Razorpay with UPI, cards, net banking or wallets. We never see or store your card details.'],
   ['Do I need an account to look around?', 'No. You can browse profiles straight away. You only need a free account to like someone.'],
   ['Who can join?', 'SparkMatch is for adults 18 and over.'],
 ];
 
 export default function Landing() {
-  const { price } = useApp();
+  const { price, products } = useApp();
   const [preview, setPreview] = useState([]);
   const [showcase, setShowcase] = useState([]);
   const [open, setOpen] = useState(0);
@@ -147,7 +148,7 @@ export default function Landing() {
         <div className="container">
           <h2 className="section-title">Simple pricing</h2>
           <p className="section-sub">Start free. Pay once when you're ready to talk.</p>
-          <div className="pricing-grid">
+          <div className="pricing-grid three">
             <div className="price-card">
               <h3>Free</h3>
               <p className="price-big">₹0</p>
@@ -156,7 +157,7 @@ export default function Landing() {
                 <li><Icon name="check" size={18} /> Browse profiles</li>
                 <li><Icon name="check" size={18} /> Create your profile</li>
                 <li><Icon name="check" size={18} /> Like people & get matches</li>
-                <li><Icon name="check" size={18} /> See when someone messages you</li>
+                <li><Icon name="check" size={18} /> 1 Super Like a day</li>
               </ul>
               <Link className="btn ghost block" to="/browse">Start browsing</Link>
             </div>
@@ -168,12 +169,30 @@ export default function Landing() {
               <ul>
                 <li><Icon name="check" size={18} /> Everything in Free</li>
                 <li><Icon name="check" size={18} /> Message all your matches</li>
-                <li><Icon name="check" size={18} /> Read every message you receive</li>
+                <li><Icon name="check" size={18} /> Message anyone before you match</li>
                 <li><Icon name="check" size={18} /> Real-time chat & notifications</li>
               </ul>
               <Link className="btn primary block" to="/signup">Get started</Link>
             </div>
+            <div className="price-card gold">
+              <span className="ribbon gold">Best value</span>
+              <h3><Icon name="crown" size={18} /> Premium</h3>
+              <p className="price-big">₹{products?.premium.price ?? 499}</p>
+              <p className="muted">30 days · no auto-renew</p>
+              <ul>
+                <li><Icon name="check" size={18} /> Chat unlocked</li>
+                <li><Icon name="check" size={18} /> See who liked you</li>
+                <li><Icon name="check" size={18} /> 5 Super Likes every day</li>
+                <li><Icon name="check" size={18} /> 1 free Boost</li>
+              </ul>
+              <Link className="btn ghost block" to="/signup">Go Premium</Link>
+            </div>
           </div>
+          <p className="addons-line">
+            <span><Icon name="zap" size={16} /> Boost ₹{products?.boost.price ?? 49}: be seen first for 30 min</span>
+            <span><Icon name="star" size={16} /> 5 Super Likes ₹{products?.superlikes.price ?? 99}</span>
+            <span><Icon name="tag" size={16} /> Coupon codes accepted</span>
+          </p>
         </div>
       </section>
 

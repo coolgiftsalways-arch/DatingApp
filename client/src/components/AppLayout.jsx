@@ -7,22 +7,33 @@ import BottomNav from './BottomNav.jsx';
 
 // Logged-in shell: sidebar on desktop, top bar + bottom tabs on phones.
 export default function AppLayout() {
-  const { me, price, openPaywall } = useApp();
+  const { me, price, products, likesCount, openPaywall, openCheckout } = useApp();
   const { pathname } = useLocation();
   const inChat = pathname.startsWith('/chat');
+  const wide = pathname.startsWith('/admin');
 
   return (
-    <div className={'app-shell' + (inChat ? ' in-chat' : '')}>
+    <div className={'app-shell' + (inChat ? ' in-chat' : '') + (wide ? ' wide' : '')}>
       <aside className="sidebar">
         <Logo />
         <nav className="side-nav">
           <NavLink to="/" end><Icon name="compass" /> Discover</NavLink>
+          <NavLink to="/likes"><Icon name="heart" /> Likes {likesCount > 0 && <span className="nav-badge">{likesCount}</span>}</NavLink>
           <NavLink to="/matches" className={({ isActive }) => (isActive || inChat ? 'active' : '')}><Icon name="chat" /> Messages</NavLink>
+          <NavLink to="/premium"><Icon name="crown" /> Premium</NavLink>
           <NavLink to="/profile"><Icon name="user" /> Profile</NavLink>
+          {me.isAdmin && <NavLink to="/admin" className={({ isActive }) => 'admin-link' + (isActive ? ' active' : '')}><Icon name="shield" /> Admin</NavLink>}
         </nav>
 
-        {me.isPaid ? (
-          <div className="side-card paid"><Icon name="unlock" /> <div><b>Chat unlocked</b><small>Message all your matches</small></div></div>
+        {me.isPremium ? (
+          <div className="side-card paid premium"><Icon name="crown" /> <div><b>Premium active</b><small>Until {new Date(me.premiumUntil).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</small></div></div>
+        ) : me.isPaid ? (
+          <div className="side-card">
+            <div className="side-card-icon gold"><Icon name="crown" /></div>
+            <b>Go Premium</b>
+            <small>See who likes you, 5 Super Likes a day and a free Boost.</small>
+            <button className="btn primary block" onClick={() => openCheckout('premium')}>₹{products?.premium.price} / 30 days</button>
+          </div>
         ) : (
           <div className="side-card">
             <div className="side-card-icon"><Icon name="lock" /></div>
@@ -41,9 +52,11 @@ export default function AppLayout() {
       <div className="app-main">
         <header className="mobile-topbar">
           <Logo size={28} />
-          {me.isPaid
-            ? <span className="badge"><Icon name="unlock" size={14} /> Chat unlocked</span>
-            : <button className="btn primary small" onClick={openPaywall}><Icon name="lock" size={14} /> Unlock ₹{price}</button>}
+          {me.isPremium
+            ? <span className="badge premium"><Icon name="crown" size={14} /> Premium</span>
+            : me.isPaid
+              ? <button className="btn primary small" onClick={() => openCheckout('premium')}><Icon name="crown" size={14} /> Premium</button>
+              : <button className="btn primary small" onClick={openPaywall}><Icon name="lock" size={14} /> Unlock ₹{price}</button>}
         </header>
         <main className="app-content">
           <Outlet />
