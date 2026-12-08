@@ -23,10 +23,6 @@ import {
 
 const PROFILE_LIMIT = 9;
 
-// ==========================================
-// NINE UNIQUE PROFILE IMAGES
-// ==========================================
-
 const LOCAL_PROFILE_IMAGES = [
   "/image/Eight.png",
   "/image/Elel.png",
@@ -40,19 +36,27 @@ const LOCAL_PROFILE_IMAGES = [
 ];
 
 export default function Discover({ guest = false }) {
-  const { me, price, toast, setNewMatch, openPaywall } = useApp();
+  const {
+    me,
+    setMe,
+    price,
+    toast,
+    setNewMatch,
+    openPaywall,
+    openCheckout,
+    refreshLikes,
+  } = useApp();
 
   const navigate = useNavigate();
 
   const [profiles, setProfiles] = useState(null);
   const [show, setShow] = useState(getShowPref);
-  const [nudge, setNudge] = useState(false);
   const [compose, setCompose] = useState(null);
   const [note, setNote] = useState("");
   const [search, setSearch] = useState("");
 
   // ==========================================
-  // LOAD NINE PROFILES
+  // LOAD PROFILES
   // ==========================================
 
   const loadProfiles = useCallback(async () => {
@@ -63,15 +67,13 @@ export default function Discover({ guest = false }) {
 
       if (guest) {
         result = await api(
-          `/browse?show=${show}&exclude=${getSeen().join(",")}&limit=9`,
+          `/browse?show=${show}&exclude=${getSeen().join(",")}&limit=9`
         );
       } else {
         result = await api("/discover?limit=9");
       }
 
-      const fetchedProfiles = (result.profiles || []).slice(0, PROFILE_LIMIT);
-
-      setProfiles(fetchedProfiles);
+      setProfiles((result.profiles || []).slice(0, PROFILE_LIMIT));
     } catch (error) {
       toast(error.message);
       setProfiles([]);
@@ -115,13 +117,12 @@ export default function Discover({ guest = false }) {
   }
 
   // ==========================================
-  // LIKE / PASS
+  // LIKE / PASS / SUPER LIKE
   // ==========================================
 
-  async function handleSwipe(liked, profile, message = "") {
+  async function handleSwipe(liked, profile, message = "", superLike = false) {
     if (!profile) return;
 
-    // Guest users must register to like.
     if (guest && liked) {
       savePendingLike(profile);
 
@@ -134,9 +135,16 @@ export default function Discover({ guest = false }) {
       return;
     }
 
-    // Remove selected card.
+    if (superLike && !guest && me.superLikesLeft <= 0) {
+      openCheckout(
+        "superlikes",
+        `You're out of Super Likes for today. Get 5 more to stand out to ${profile.name}.`
+      );
+      return;
+    }
+
     setProfiles((current) =>
-      (current || []).filter((item) => item.id !== profile.id),
+      (current || []).filter((item) => item.id !== profile.id)
     );
 
     if (guest) {
@@ -144,27 +152,37 @@ export default function Discover({ guest = false }) {
       return;
     }
 
-    // Send action to backend.
     try {
       const result = await api("/swipe", {
         method: "POST",
-
         body: {
           targetId: profile.id,
           liked,
           note: message,
+          superLike,
         },
       });
+
+      if (result.me) {
+        setMe(result.me);
+      }
 
       if (result.match) {
         setNewMatch(result.match);
       } else if (result.messageSent) {
         toast(`Message sent to ${profile.name}!`);
+      } else if (superLike) {
+        toast(`⭐ You Super Liked ${profile.name}!`);
       } else if (liked) {
         toast(`You liked ${profile.name} ❤️`);
       }
+
+      if (profile.superLiked || result.match) {
+        refreshLikes();
+      }
     } catch (error) {
       toast(error.message);
+      await loadProfiles();
     }
   }
 
@@ -184,8 +202,9 @@ export default function Discover({ guest = false }) {
     }
 
     if (!me?.isPaid) {
-      openPaywall(`Unlock premium to message ${profile.name}.`);
-
+      openPaywall(
+        `Unlock premium to message ${profile.name}.`
+      );
       return;
     }
 
@@ -209,6 +228,65 @@ export default function Discover({ guest = false }) {
     setNote("");
 
     await handleSwipe(true, selectedProfile, message);
+  }
+
+  // ==========================================
+  // BOOST
+  // ==========================================
+
+  const [, tick] = useState(0);
+
+  useEffect(() => {
+    if (!me?.boostUntil) return;
+
+    const timer = setInterval(() => {
+      tick((value) => value + 1);
+    }, 30000);
+
+    return () => clearInterval(timer);
+  }, [me?.boostUntil]);
+
+  const boostLeft = me?.boostUntil
+    ? Math.max(
+        0,
+        Math.ceil(
+          (new Date(me.boostUntil) - Date.now()) / 60000
+        )
+      )
+    : 0;
+
+  async function boost() {
+    if (guest) {
+      navigate("/signup");
+      return;
+    }
+
+    if (boostLeft) {
+      toast(`⚡ You're boosted for ${boostLeft} more min`);
+      return;
+    }
+
+    if (!me?.boosts) {
+      openCheckout(
+        "boost",
+        "Be one of the first profiles people see for the next 30 minutes."
+      );
+      return;
+    }
+
+    try {
+      const result = await api("/boost", {
+        method: "POST",
+      });
+
+      if (result.user) {
+        setMe(result.user);
+      }
+
+      toast("⚡ Boosted! You are at the front for 30 minutes.");
+    } catch (error) {
+      toast(error.message);
+    }
   }
 
   // ==========================================
@@ -244,11 +322,14 @@ export default function Discover({ guest = false }) {
 
   return (
     <div className="discover-grid-page">
+
       {/* HEADER */}
 
       <header className="discover-grid-header">
         <div>
-          <span className="discover-eyebrow">FIND YOUR CONNECTION</span>
+          <span className="discover-eyebrow">
+            FIND YOUR CONNECTION
+          </span>
 
           <h1>Discover People</h1>
 
@@ -257,7 +338,6 @@ export default function Discover({ guest = false }) {
 
         <div className="discover-count">
           <Icon name="users" size={20} />
-
           <span>{filteredProfiles.length} Profiles</span>
         </div>
       </header>
@@ -296,7 +376,10 @@ export default function Discover({ guest = false }) {
           />
 
           {search && (
-            <button onClick={() => setSearch("")} aria-label="Clear search">
+            <button
+              onClick={() => setSearch("")}
+              aria-label="Clear search"
+            >
               <Icon name="x" size={17} />
             </button>
           )}
@@ -307,18 +390,18 @@ export default function Discover({ guest = false }) {
         </span>
       </div>
 
-      {/* NINE PROFILE CARDS */}
+      {/* PROFILE GRID */}
 
       {filteredProfiles.length > 0 ? (
         <section className="discover-profile-grid">
           {filteredProfiles.map((profile, index) => {
-            // Each profile gets ONE unique local image.
-            // No image is repeated.
-
             const cardPhoto = LOCAL_PROFILE_IMAGES[index];
 
             return (
-              <article className="discover-profile-card" key={profile.id}>
+              <article
+                className="discover-profile-card"
+                key={profile.id}
+              >
                 {/* PROFILE IMAGE */}
 
                 <div className="discover-profile-photo">
@@ -340,12 +423,11 @@ export default function Discover({ guest = false }) {
                     </span>
                   )}
 
-                  {/* USER DETAILS */}
+                  {/* PROFILE DETAILS */}
 
                   <div className="discover-profile-info">
                     <h3>
                       {profile.name}
-
                       {profile.age && <span>{profile.age}</span>}
                     </h3>
 
@@ -362,18 +444,22 @@ export default function Discover({ guest = false }) {
 
                 <div className="discover-profile-body">
                   <p className="discover-profile-bio">
-                    {profile.bio || "Looking to meet someone special."}
+                    {profile.bio ||
+                      "Looking to meet someone special."}
                   </p>
 
                   {/* ACTION BUTTONS */}
 
                   <div className="discover-profile-actions">
+
                     {/* PASS */}
 
                     <button
                       className="discover-pass-btn"
                       title="Pass"
-                      onClick={() => handleSwipe(false, profile)}
+                      onClick={() =>
+                        handleSwipe(false, profile)
+                      }
                     >
                       <Icon name="x" size={19} />
                     </button>
@@ -385,18 +471,37 @@ export default function Discover({ guest = false }) {
                       onClick={() => messageProfile(profile)}
                     >
                       <Icon name="send" size={17} />
-
                       <span>Message</span>
                     </button>
+
+                    {/* SUPER LIKE */}
+
+                    {!guest && (
+                      <button
+                        className="discover-super-btn"
+                        title="Super Like"
+                        onClick={() =>
+                          handleSwipe(true, profile, "", true)
+                        }
+                      >
+                        <Icon name="star" size={18} />
+                      </button>
+                    )}
 
                     {/* LIKE */}
 
                     <button
                       className="discover-like-btn"
                       title="Like"
-                      onClick={() => handleSwipe(true, profile)}
+                      onClick={() =>
+                        handleSwipe(true, profile)
+                      }
                     >
-                      <Icon name="heart" size={19} fill="currentColor" />
+                      <Icon
+                        name="heart"
+                        size={19}
+                        fill="currentColor"
+                      />
                     </button>
                   </div>
                 </div>
@@ -412,7 +517,11 @@ export default function Discover({ guest = false }) {
             <Icon name="users" size={36} />
           </div>
 
-          <h2>{search ? "No profiles found" : "No more profiles available"}</h2>
+          <h2>
+            {search
+              ? "No profiles found"
+              : "No more profiles available"}
+          </h2>
 
           <p>
             {search
@@ -421,15 +530,40 @@ export default function Discover({ guest = false }) {
           </p>
 
           {search ? (
-            <button className="btn primary" onClick={() => setSearch("")}>
+            <button
+              className="btn primary"
+              onClick={() => setSearch("")}
+            >
               Clear Search
             </button>
           ) : (
-            <button className="btn primary" onClick={startOver}>
+            <button
+              className="btn primary"
+              onClick={startOver}
+            >
               <Icon name="refresh" size={17} />
               See Profiles Again
             </button>
           )}
+        </div>
+      )}
+
+      {/* BOOST BUTTON */}
+
+      {!guest && (
+        <div className="discover-boost-banner">
+          <div>
+            <b>Get More Visibility ⚡</b>
+            <p>
+              {boostLeft
+                ? `Your boost is active for ${boostLeft} more minutes.`
+                : "Move your profile to the front."}
+            </p>
+          </div>
+
+          <button className="btn primary" onClick={boost}>
+            {boostLeft ? "Boost Active" : "Boost Profile"}
+          </button>
         </div>
       )}
 
@@ -443,11 +577,15 @@ export default function Discover({ guest = false }) {
 
           <div>
             <b>Unlock Your Connections</b>
-
-            <p>Message your matches and enjoy premium features.</p>
+            <p>
+              Message your matches and enjoy premium features.
+            </p>
           </div>
 
-          <button className="btn primary" onClick={() => openPaywall()}>
+          <button
+            className="btn primary"
+            onClick={() => openPaywall()}
+          >
             Unlock ₹{price}
           </button>
         </div>
@@ -477,13 +615,19 @@ export default function Discover({ guest = false }) {
               placeholder={`Say something nice to ${compose.name}...`}
             />
 
-            <button className="btn primary block" disabled={!note.trim()}>
+            <button
+              className="btn primary block"
+              disabled={!note.trim()}
+            >
               <Icon name="send" size={16} />
               Send & Like
             </button>
           </form>
 
-          <button className="link muted" onClick={() => setCompose(null)}>
+          <button
+            className="link muted"
+            onClick={() => setCompose(null)}
+          >
             Cancel
           </button>
         </Modal>
@@ -492,30 +636,12 @@ export default function Discover({ guest = false }) {
       {/* GUEST SIGNUP POPUP */}
 
       {guest && (
-        <Modal open={nudge} onClose={() => setNudge(false)}>
-          <div className="modal-icon">
-            <Icon name="heart" size={28} fill="currentColor" stroke={0} />
-          </div>
-
+        <Modal open={false} onClose={() => {}}>
           <h2>Like what you see?</h2>
-
-          <p className="muted">
-            Create your free account to like people and find matches.
-          </p>
-
-          <Link className="btn primary block" to="/signup">
-            Sign Up Free
-          </Link>
-
-          <Link className="btn ghost block" to="/login">
-            I Have an Account
-          </Link>
-
-          <button className="link muted" onClick={() => setNudge(false)}>
-            Keep Browsing
-          </button>
+          <p>Create your free account to find matches.</Link>
         </Modal>
       )}
+
     </div>
   );
 }

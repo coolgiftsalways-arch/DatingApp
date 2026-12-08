@@ -41,6 +41,7 @@ r.post('/login', authLimit, async (req, res) => {
   if (!user || !(await bcrypt.compare(String(b.password || ''), user.passwordHash))) {
     return res.status(401).json({ error: 'Wrong email or password' });
   }
+  if (user.banned) return res.status(403).json({ error: 'This account has been suspended. Contact support if you think this is a mistake.' });
   setAuthCookie(res, user.id);
   res.json({ user: user.toSelf() });
 });
@@ -53,13 +54,22 @@ r.post('/logout', async (req, res) => {
   res.json({ ok: true });
 });
 
-// Public settings the homepage needs (price, whether payments are in demo mode).
+// Public settings the pages need: prices (in rupees), whether payments are in demo mode.
+const publicConfig = () => ({
+  price: config.pricePaise / 100,
+  demoPayments: config.demoPayments,
+  products: Object.fromEntries(Object.entries(config.products).map(([k, p]) => [k, { title: p.title, price: p.pricePaise / 100, note: p.note }])),
+  superLikesPerDay: config.superLikesPerDay,
+  boostMinutes: config.boostMinutes,
+  upiLink: config.razorpayOn, // show the "Pay by UPI (QR)" option
+});
+
 r.get('/config', (req, res) => {
-  res.json({ price: config.pricePaise / 100, demoPayments: config.demoPayments });
+  res.json(publicConfig());
 });
 
 r.get('/me', requireAuth, (req, res) => {
-  res.json({ user: req.user.toSelf(), price: config.pricePaise / 100, demoPayments: config.demoPayments });
+  res.json({ user: req.user.toSelf(), ...publicConfig() });
 });
 
 export default r;

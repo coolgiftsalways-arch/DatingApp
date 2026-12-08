@@ -8,10 +8,13 @@ import { config } from './config.js';
 import { setIO } from './lib/realtime.js';
 import { connectDB } from './lib/db.js';
 import { initPush } from './lib/push.js';
+import { adminPasswordProblem } from './lib/adminAuth.js';
 import { setupChat } from './lib/chat.js';
 import authRoutes from './routes/auth.js';
 import profileRoutes, { UPLOAD_DIR } from './routes/profile.js';
 import discoverRoutes from './routes/discover.js';
+import perkRoutes from './routes/perks.js';
+import adminRoutes from './routes/admin.js';
 import matchRoutes from './routes/matches.js';
 import payRoutes, { webhook } from './routes/pay.js';
 import pushRoutes from './routes/push.js';
@@ -30,6 +33,8 @@ app.use(cookieParser());
 
 app.use('/api', authRoutes);
 app.use('/api', discoverRoutes);
+app.use('/api', perkRoutes);
+app.use('/api/admin', adminRoutes);
 app.use('/api/me', profileRoutes);
 app.use('/api/matches', matchRoutes);
 app.use('/api/pay', payRoutes);
@@ -55,6 +60,9 @@ app.use((err, req, res, next) => {
 
 await connectDB();
 await initPush();
+const adminPwProblem = adminPasswordProblem();
+if (adminPwProblem) console.warn(`⚠️  Admin password login is OFF: ${adminPwProblem}.`);
+else if (config.adminPassword) console.log(`🔐 Admin panel: /admin (log in with ${[...config.adminEmails].join(' or ')} + ADMIN_PASSWORD)`);
 
 server.listen(config.port, () => {
   console.log(`✅ API running on http://localhost:${config.port}`);

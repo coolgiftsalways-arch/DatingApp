@@ -1,5 +1,7 @@
+import { NavLink, useLocation } from "react-router";
+import { useApp } from "../AppContext.jsx";
 
-import { NavLink, useLocation } from 'react-router';
+import Icon from "./Icon.jsx";
 
 const VideoIcon = () => (
   <svg
@@ -19,62 +21,59 @@ const VideoIcon = () => (
 
 export default function BottomNav() {
   const { pathname } = useLocation();
+  const { likesCount } = useApp();
 
-  const inChat = pathname.startsWith('/chat');
-  const inVideoCall = pathname.startsWith('/video-call');
+  const inChat = pathname.startsWith("/chat");
+  const inVideoCall = pathname.startsWith("/video-call");
 
   return (
     <nav className="bottomnav">
-
+      {/* DISCOVER */}
       <NavLink to="/" end>
-        <span className="bottomnav-icon">
-          <svg viewBox="0 0 24 24" width="22" height="22"
-            fill="none" stroke="currentColor" strokeWidth="1.8">
-            <circle cx="12" cy="12" r="9" />
-            <path d="m15.5 8.5-3 7-4 1 1-4 6-4Z" />
-          </svg>
-        </span>
+        <Icon name="compass" size={22} />
         <span>Discover</span>
       </NavLink>
 
+      {/* LIKES */}
+      <NavLink to="/likes">
+        <span className="tab-ic">
+          <Icon name="heart" size={22} />
+
+          {likesCount > 0 && (
+            <span className="nav-dot">
+              {likesCount > 9 ? "9+" : likesCount}
+            </span>
+          )}
+        </span>
+        <span>Likes</span>
+      </NavLink>
+
+      {/* MESSAGES */}
       <NavLink
         to="/matches"
-        className={({ isActive }) =>
-          isActive || inChat ? 'active' : ''
-        }
+        className={({ isActive }) => (isActive || inChat ? "active" : "")}
       >
-        <span className="bottomnav-icon">
-          <svg viewBox="0 0 24 24" width="22" height="22"
-            fill="none" stroke="currentColor" strokeWidth="1.8">
-            <path d="M20 11.5a8 8 0 0 1-8 8 8.5 8.5 0 0 1-3.5-.8L4 20l1.3-3.5A8 8 0 1 1 20 11.5Z" />
-          </svg>
-        </span>
+        <Icon name="chat" size={22} />
         <span>Messages</span>
       </NavLink>
 
-      <NavLink
-        to="/video-call"
-        className={() =>
-          inVideoCall ? 'active' : ''
-        }
-      >
-        <span className="bottomnav-icon">
-          <VideoIcon />
-        </span>
+      {/* VIDEO CALLS */}
+      <NavLink to="/video-call" className={() => (inVideoCall ? "active" : "")}>
+        <VideoIcon />
         <span>Video Calls</span>
       </NavLink>
 
-      <NavLink to="/profile">
-        <span className="bottomnav-icon">
-          <svg viewBox="0 0 24 24" width="22" height="22"
-            fill="none" stroke="currentColor" strokeWidth="1.8">
-            <circle cx="12" cy="8" r="4" />
-            <path d="M4 21a8 8 0 0 1 16 0" />
-          </svg>
-        </span>
-        <span>Profile</span>
+      {/* PREMIUM */}
+      <NavLink to="/premium">
+        <Icon name="crown" size={22} />
+        <span>Premium</span>
       </NavLink>
 
+      {/* PROFILE */}
+      <NavLink to="/profile">
+        <Icon name="user" size={22} />
+        <span>Profile</span>
+      </NavLink>
     </nav>
   );
 }

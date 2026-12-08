@@ -7,7 +7,9 @@
     "dev": "concurrently -k -n server,client -c magenta,cyan \"npm run dev --prefix server\" \"npm run dev --prefix client\"",
     "build": "npm run build --prefix client",
     "start": "npm start --prefix server",
-    "seed": "npm run seed --prefix server"
+    "seed": "npm run seed --prefix server",
+    "coupon": "npm run coupon --prefix server --",
+    "make-admin": "npm run make-admin --prefix server --"
   },
   "engines": {
     "node": ">=22.12"

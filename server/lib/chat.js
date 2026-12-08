@@ -18,7 +18,7 @@ export function setupChat(io) {
       const reply = typeof ack === 'function' ? ack : () => {};
       try {
         const me = await User.findById(socket.uid);
-        if (!me) return reply({ error: 'Please log in' });
+        if (!me || me.banned) return reply({ error: 'Please log in' });
         if (!me.isPaid) return reply({ error: 'Unlock chat to send messages', code: 'PAYMENT_REQUIRED' });
         const match = await Match.findForUser(matchId, me._id);
         if (!match) return reply({ error: 'Match not found' });

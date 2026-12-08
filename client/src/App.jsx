@@ -17,6 +17,9 @@ import Messages from "./pages/Matches.jsx";
 import Profile from "./pages/Profile.jsx";
 import VideoCall from "./pages/VideoCall.jsx";
 import VideoCalls from "./pages/VideoCalls.jsx";
+import Likes from "./pages/Likes.jsx";
+import Premium from "./pages/Premium.jsx";
+import AdminGate from "./pages/admin/AdminGate.jsx";
 
 import AppLayout from "./components/AppLayout.jsx";
 import SiteHeader from "./components/SiteHeader.jsx";
@@ -95,6 +98,8 @@ export default function App() {
 
           <Route path="/signup" element={<AuthPage mode="signup" />} />
 
+          <Route path="/admin" element={<AdminGate />} />
+
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       ) : (
@@ -107,6 +112,10 @@ export default function App() {
 
             <Route path="/chat/:id" element={<Messages />} />
 
+            <Route path="/likes" element={<Likes />} />
+
+            <Route path="/premium" element={<Premium />} />
+
             <Route path="/profile" element={<Profile />} />
 
             {/* Video Calls Dashboard */}
@@ -115,6 +124,8 @@ export default function App() {
             {/* Individual Video Call */}
             <Route path="/video-call/:id" element={<VideoCall />} />
           </Route>
+
+          <Route path="/admin" element={<AdminGate />} />
 
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

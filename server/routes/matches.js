@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { requireAuth, requirePaid } from '../middleware/auth.js';
 import { User, Match, Message, Swipe } from '../models/index.js';
+import { sampleFilter } from '../lib/samples.js';
 
 const r = Router();
 
@@ -8,7 +9,7 @@ r.get('/', requireAuth, async (req, res) => {
   const me = req.user;
   const matches = await Match.find({ users: me._id }).sort({ updatedAt: -1 }).lean();
   const otherIds = matches.map((m) => m.users.find((u) => String(u) !== me.id));
-  const others = new Map((await User.find({ _id: { $in: otherIds } })).map((u) => [u.id, u]));
+  const others = new Map((await User.find({ _id: { $in: otherIds }, banned: { $ne: true }, ...(await sampleFilter()) })).map((u) => [u.id, u]));
 
   res.json({
     matches: matches
